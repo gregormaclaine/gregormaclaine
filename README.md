@@ -1,2 +1,5 @@
-[![](https://raw.githubusercontent.com/gregormaclaine/my-github-stats/master/profile-summary-card-output/monokai/0-profile-details.svg)](https://github.com/vn7n24fzkq/github-profile-summary-cards)
-[![](https://raw.githubusercontent.com/gregormaclaine/my-github-stats/master/profile-summary-card-output/monokai/1-repos-per-language.svg)](https://github.com/vn7n24fzkq/github-profile-summary-cards) [![](https://raw.githubusercontent.com/gregormaclaine/my-github-stats/master/profile-summary-card-output/monokai/2-most-commit-language.svg)](https://github.com/vn7n24fzkq/github-profile-summary-cards)
+<p>
+<a href="https://github.com/gregormaclaine/gregormaclaine"><picture><source media="(prefers-color-scheme: dark)" srcset="cards/activity-dark.svg"><img src="cards/activity-light.svg" alt="Contribution totals and weekly contributions over the last year"></picture></a>
+<a href="https://github.com/gregormaclaine/gregormaclaine"><picture><source media="(prefers-color-scheme: dark)" srcset="cards/languages-dark.svg"><img src="cards/languages-light.svg" alt="Top languages by commits"></picture></a>
+<a href="https://github.com/gregormaclaine/gregormaclaine"><picture><source media="(prefers-color-scheme: dark)" srcset="cards/years-dark.svg"><img src="cards/years-light.svg" alt="Contributions by year"></picture></a>
+</p>
