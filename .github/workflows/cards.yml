@@ -38,6 +38,8 @@ jobs:
         run: npm run generate
         env:
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          # Optional. Comma-separated logins of work accounts.
+          WORK_LOGINS: ${{ secrets.WORK_LOGINS }}
 
       - name: Commit changed cards
         run: |

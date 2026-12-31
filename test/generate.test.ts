@@ -121,3 +121,66 @@ for (const [reason, fetch, message] of failures) {
     assert.deepEqual(await readdir(outDir), []);
   });
 }
+
+type WorkAccount = { isViewer?: boolean; restricted?: number };
+
+/** Adds work accounts to the healthy personal one, each with 7 this week and 20 in 2026. */
+const withWork = (accounts: Record<string, WorkAccount>) =>
+  (async (url, init) => {
+    const { variables } = JSON.parse(String(init?.body));
+    if (!variables?.login) return github(healthy)(url, init);
+    const account = accounts[variables.login];
+    if (!account) {
+      const message = `Could not resolve to a User with the login of '${variables.login}'`;
+      return reply({ data: { user: null }, errors: [{ type: 'NOT_FOUND', message }] });
+    }
+    const contributionsCollection = variables.from
+      ? { restrictedContributionsCount: account.restricted ?? 15, contributionCalendar: { totalContributions: 20 } }
+      : {
+          contributionCalendar: {
+            totalContributions: 7,
+            weeks: [{ firstDay: '2026-06-14', contributionDays: [{ contributionCount: 7 }] }],
+          },
+        };
+    const user = { isViewer: account.isViewer ?? false, createdAt: '2026-01-01T00:00:00Z', contributionsCollection };
+    return reply({ data: { user } });
+  }) as typeof fetch;
+
+test('adds each listed work account once, and never names it', async (t) => {
+  const outDir = await outputDir(t);
+  const fetch = withWork({ 'ada-corp': {}, 'ada-inc': {} });
+  await generate({ token: 't', outDir, now, fetch, workLogins: ' ada-corp, Ada-Inc,,ADA-CORP ' });
+
+  const activity = await readFile(join(outDir, 'activity-dark.svg'), 'utf8');
+  for (const value of ['190', '40 at work', '23', '14 at work']) {
+    assert.ok(textOf(activity).includes(value), `${value} not in ${textOf(activity)}`);
+  }
+  for (const file of await readdir(outDir)) {
+    assert.doesNotMatch(await readFile(join(outDir, file), 'utf8'), /ada-(corp|inc)/i);
+  }
+});
+
+test('treats a blank list of work accounts as none', async (t) => {
+  const outDir = await outputDir(t);
+  await generate({ token: 't', outDir, now, fetch: withWork({}), workLogins: ' , ' });
+  assert.doesNotMatch(await readFile(join(outDir, 'activity-dark.svg'), 'utf8'), /work/i);
+});
+
+const workFailures: [string, Record<string, WorkAccount>, RegExp][] = [
+  ['cannot be found', { 'ada-corp': {} }, /work account 2: NOT_FOUND/],
+  ['hides its private contributions', { 'ada-corp': {}, 'ada-inc': { restricted: 0 } }, /work account 2 shows no private/],
+  ['is the personal account', { 'ada-corp': {}, 'ada-inc': { isViewer: true } }, /work account 2 is the personal/],
+];
+
+for (const [reason, accounts, message] of workFailures) {
+  test(`writes nothing and names no account when a work account ${reason}`, async (t) => {
+    const outDir = await outputDir(t);
+    const run = generate({ token: 't', outDir, now, fetch: withWork(accounts), workLogins: 'ada-corp,ada-inc' });
+    await assert.rejects(run, (error: Error) => {
+      assert.match(error.message, message);
+      assert.doesNotMatch(`${error.stack} ${error.cause}`, /ada-(corp|inc)/);
+      return true;
+    });
+    assert.deepEqual(await readdir(outDir), []);
+  });
+}

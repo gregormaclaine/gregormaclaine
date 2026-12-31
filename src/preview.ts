@@ -29,6 +29,22 @@ const cards = renderCards(
         { language: 'Go', count: 20 },
       ],
     })),
+    work: [
+      {
+        lastYear: {
+          total: 1950,
+          weeks: Array.from({ length: 53 }, (_, i) => ({
+            start: new Date(Date.UTC(2025, 11, 28) + i * 7 * DAY).toISOString().slice(0, 10),
+            days: [i < 14 || i === 31 ? 0 : 25 + ((i * 23) % 55)],
+          })),
+        },
+        years: [
+          { year: 2024, total: 400 },
+          { year: 2025, total: 980 },
+          { year: 2026, total: 1950 },
+        ],
+      },
+    ],
   }),
 );
 await writeCards(cards, 'preview');

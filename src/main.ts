@@ -7,7 +7,7 @@ if (!token) {
 }
 
 try {
-  await generate({ token, outDir: 'cards' });
+  await generate({ token, outDir: 'cards', workLogins: process.env.WORK_LOGINS });
   console.log('Wrote cards/');
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Failed');
