@@ -53,7 +53,7 @@ function activityCard(stats: Stats, theme: Theme): string {
     const y = 88 + Math.floor(i / 2) * 66;
     body += text(x, y, value, 24, theme.text, BOLD) + text(x, y + 18, label, 11.5, theme.muted);
   });
-  body += text(318, 38, 'Contributions per week', 13, theme.text, BOLD) + weeklyBars(stats.weeks, theme);
+  body += weeklyBars(stats.weeks, theme);
 
   const summary =
     `${stats.name}: ${format(stats.allTime)} contributions all time, ` +
@@ -71,7 +71,7 @@ function weeklyBars(weeks: Stats['weeks'], theme: Theme): string {
   const gridStep = niceStep(peak / 2);
   const scale = height / (gridStep * 2);
 
-  let body = '';
+  let body = text(left, 38, 'Contributions per week', 13, theme.text, BOLD);
   for (const value of [0, gridStep, gridStep * 2]) {
     const y = base - value * scale;
     body += line(left, left + width, y, theme.grid);

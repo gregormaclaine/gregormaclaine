@@ -81,6 +81,12 @@ test('falls back to the login when the profile has no name', async (t) => {
   assert.ok(textOf(await readFile(join(outDir, 'activity-dark.svg'), 'utf8')).includes('ada'));
 });
 
+const { viewer } = overview;
+const calendar = viewer.contributionsCollection.contributionCalendar;
+const withViewer = (over: object) => github(healthy, () => reply({ data: { viewer: { ...viewer, ...over } } }));
+const withWeeks = (weeks: object[]) =>
+  withViewer({ contributionsCollection: { contributionCalendar: { ...calendar, weeks } } });
+
 const SECRET = 'ada/secret-project';
 const failures: [string, typeof fetch, RegExp][] = [
   ['the token lacks read:user', github(healthy, () => reply({ data: overview }, { scopes: 'repo' })), /read:user/],
@@ -96,6 +102,10 @@ const failures: [string, typeof fetch, RegExp][] = [
     /2026.*FORBIDDEN/,
   ],
   ['data is missing', github({ ...healthy, 2026: () => reply({ data: { viewer: null } }) }), /2026.*missing/],
+  ['the join date is missing', withViewer({ createdAt: null }), /overview.*missing/],
+  ['the name and login are missing', withViewer({ name: null, login: undefined }), /overview.*missing/],
+  ['there are no weeks', withWeeks([]), /overview.*missing/],
+  ['a week has no date', withWeeks([{ contributionDays: [] }]), /overview.*missing/],
   ['the reply is not JSON', github({ ...healthy, 2026: () => new Response(SECRET, { headers: { 'x-oauth-scopes': SCOPES } }) }), /2026/],
   ['the network fails', (async () => { throw new Error(`failed near ${SECRET}`); }) as typeof fetch, /reach GitHub/],
 ];

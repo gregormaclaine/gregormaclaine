@@ -37,14 +37,14 @@ const YEAR = `query ($from: DateTime!, $to: DateTime!) {
  * except its status and error types: its messages can name private repos.
  */
 export async function fetchProfile(token: string, now: Date, fetch: typeof globalThis.fetch): Promise<Profile> {
-  const overview = await query(token, fetch, 'overview', OVERVIEW, {}, ({ viewer }) => ({
-    name: String(viewer.name || viewer.login),
-    joinedYear: number(new Date(viewer.createdAt).getUTCFullYear()),
+  const overview = await request(token, fetch, 'overview', OVERVIEW, {}, ({ viewer }) => ({
+    name: string(viewer.name || viewer.login),
+    joinedYear: number(new Date(string(viewer.createdAt)).getUTCFullYear()),
     publicRepos: number(viewer.repositories.totalCount),
     lastYear: {
       total: number(viewer.contributionsCollection.contributionCalendar.totalContributions),
-      weeks: viewer.contributionsCollection.contributionCalendar.weeks.map((week: any) => ({
-        start: String(week.firstDay),
+      weeks: nonEmpty(viewer.contributionsCollection.contributionCalendar.weeks).map((week: any) => ({
+        start: string(week.firstDay),
         days: week.contributionDays.map((day: any) => number(day.contributionCount)),
       })),
     },
@@ -54,7 +54,7 @@ export async function fetchProfile(token: string, now: Date, fetch: typeof globa
   for (let year = overview.joinedYear; year <= now.getUTCFullYear(); year++) {
     const range = { from: `${year}-01-01T00:00:00Z`, to: `${year}-12-31T23:59:59Z` };
     years.push(
-      await query(token, fetch, String(year), YEAR, range, ({ viewer }) => ({
+      await request(token, fetch, String(year), YEAR, range, ({ viewer }) => ({
         year,
         total: number(viewer.contributionsCollection.contributionCalendar.totalContributions),
         commits: viewer.contributionsCollection.commitContributionsByRepository.map((entry: any) => ({
@@ -67,18 +67,18 @@ export async function fetchProfile(token: string, now: Date, fetch: typeof globa
   return { ...overview, years };
 }
 
-async function query<T>(
+async function request<T>(
   token: string,
   fetch: typeof globalThis.fetch,
   label: string,
-  query: string,
+  document: string,
   variables: Record<string, string>,
   parse: (data: any) => T,
 ): Promise<T> {
   const response = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify({ query: document, variables }),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => {
     throw new Error(`Could not reach GitHub for ${label}`);
@@ -106,5 +106,15 @@ async function query<T>(
 
 function number(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Not a number');
+  return value;
+}
+
+function string(value: unknown): string {
+  if (typeof value !== 'string' || !value) throw new Error('Not a string');
+  return value;
+}
+
+function nonEmpty(value: any[]): any[] {
+  if (!value.length) throw new Error('Empty');
   return value;
 }

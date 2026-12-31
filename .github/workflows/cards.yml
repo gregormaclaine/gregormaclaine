@@ -24,6 +24,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A queued run must start from the cards the previous run pushed.
+          ref: main
       - uses: actions/setup-node@v7
         with:
           node-version: 24
