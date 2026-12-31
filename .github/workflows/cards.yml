@@ -38,6 +38,10 @@ jobs:
         run: npm run generate
         env:
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          # Both optional and comma-separated. A login gives an account's counts;
+          # its token adds languages.
+          WORK_LOGINS: ${{ secrets.WORK_LOGINS }}
+          WORK_TOKENS: ${{ secrets.WORK_TOKENS }}
 
       - name: Commit changed cards
         run: |

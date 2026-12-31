@@ -1,23 +1,26 @@
-import type { Stats } from './stats.ts';
+import type { Split, Stats } from './stats.ts';
 
+// Monokai Dimmed, with the purple and orange strengthened to stay distinct in thin bars.
 const THEMES = {
   dark: {
-    background: '#272822',
-    border: '#3e3d32',
-    text: '#f8f8f2',
-    muted: '#b3b1a2',
-    bar: '#9a78e8',
-    title: '#ff6595',
-    grid: '#3e3f37',
+    background: '#1e1e1e',
+    border: '#383838',
+    text: '#c5c8c6',
+    muted: '#9a9b99',
+    personal: '#a06cb0',
+    work: '#c9793a',
+    title: '#d9626a',
+    grid: '#333333',
   },
   light: {
     background: '#ffffff',
-    border: '#d8d6cc',
-    text: '#272822',
-    muted: '#66645a',
-    bar: '#7a4fd0',
-    title: '#c2185b',
-    grid: '#e9e7de',
+    border: '#d6d6d6',
+    text: '#303030',
+    muted: '#636463',
+    personal: '#7d4f8a',
+    work: '#b8642a',
+    title: '#a8343a',
+    grid: '#e8e8e8',
   },
 };
 type Theme = (typeof THEMES)['dark'];
@@ -40,28 +43,33 @@ export function renderCards(stats: Stats): Record<string, string> {
 }
 
 function activityCard(stats: Stats, theme: Theme): string {
-  const headline = [
-    [format(stats.allTime), 'contributions all time'],
-    [format(stats.lastYear), 'in the last year'],
+  const headline: [value: string, label: string, work?: number][] = [
+    [format(stats.allTime.total), 'contributions all time', stats.allTime.work],
+    [format(stats.lastYear.total), 'in the last year', stats.lastYear.work],
     [format(stats.publicRepos), 'public repos'],
     [String(stats.joinedYear), 'on GitHub since'],
-  ] as const;
+  ];
+  // The work line needs room between the two rows.
+  const [top, rowHeight] = stats.hasWork ? [80, 78] : [88, 66];
 
   let body = text(24, 38, stats.name, 20, theme.title, BOLD);
-  headline.forEach(([value, label], i) => {
+  headline.forEach(([value, label, work], i) => {
     const x = 24 + (i % 2) * 128;
-    const y = 88 + Math.floor(i / 2) * 66;
+    const y = top + Math.floor(i / 2) * rowHeight;
     body += text(x, y, value, 24, theme.text, BOLD) + text(x, y + 18, label, 11.5, theme.muted);
+    if (stats.hasWork && work !== undefined) {
+      body += swatch(x, y + 33, 8, theme.work) + text(x + 13, y + 33, `${format(work)} at work`, 11, theme.muted);
+    }
   });
-  body += weeklyBars(stats.weeks, theme);
+  body += weeklyBars(stats, theme);
 
   const summary =
-    `${stats.name}: ${format(stats.allTime)} contributions all time, ` +
-    `${format(stats.lastYear)} in the last year`;
+    `${stats.name}: ${describe(stats.allTime)} contributions all time, ` +
+    `${describe(stats.lastYear)} in the last year`;
   return card(832, 216, theme, summary, body);
 }
 
-function weeklyBars(weeks: Stats['weeks'], theme: Theme): string {
+function weeklyBars({ weeks, hasWork }: Stats, theme: Theme): string {
   const left = 318;
   const width = 470;
   const base = 182;
@@ -72,6 +80,7 @@ function weeklyBars(weeks: Stats['weeks'], theme: Theme): string {
   const scale = height / (gridStep * 2);
 
   let body = text(left, 38, 'Contributions per week', 13, theme.text, BOLD);
+  if (hasWork) body += legend(left + width, 38, theme);
   for (const value of [0, gridStep, gridStep * 2]) {
     const y = base - value * scale;
     body += line(left, left + width, y, theme.grid);
@@ -81,7 +90,7 @@ function weeklyBars(weeks: Stats['weeks'], theme: Theme): string {
   let labelled = -Infinity;
   weeks.forEach((week, i) => {
     const x = left + i * step;
-    body += bar(x + 1, base, step - 2, week.total * scale, theme.bar);
+    body += stackedBar(x + 1, base, step - 2, week, scale, theme);
 
     const month = monthOf(week.start);
     const startsMonth = i > 0 && month !== monthOf(weeks[i - 1]!.start);
@@ -103,18 +112,25 @@ function weeklyBars(weeks: Stats['weeks'], theme: Theme): string {
   return body;
 }
 
-function languagesCard({ languages }: Stats, theme: Theme): string {
-  const title = 'Languages by commits';
-  const largest = Math.max(...languages.map((l) => l.percent));
+function languagesCard({ languages, hasWork, hasWorkLanguages }: Stats, theme: Theme): string {
+  const title = hasWork && !hasWorkLanguages ? 'Personal languages by commits' : 'Languages by commits';
+  const largest = Math.max(...languages.map((l) => l.total));
   let body = text(24, 36, title, 15, theme.title, BOLD);
-  languages.forEach(({ name, percent }, i) => {
+  if (hasWorkLanguages) body += legend(388, 36, theme);
+  languages.forEach(({ name, total, work }, i) => {
     const y = 64 + i * 24;
-    const width = (percent / largest) * 200;
+    const scale = 200 / largest;
+    const personalWidth = (total - work) * scale;
+    // A gap separates the two parts, unless work is the whole bar.
+    const gap = personalWidth ? Math.min(1.5, (work * scale) / 2) : 0;
     body += text(24, y + 4, name, 13, theme.text);
-    body += `<rect x="144" y="${y - 6}" width="${round(width)}" height="12" rx="3" fill="${theme.bar}"/>`;
-    body += text(152 + width, y + 4, formatPercent(percent), 12, theme.muted);
+    body += rowBar(144, y - 6, personalWidth, theme.personal);
+    body += rowBar(144 + personalWidth + gap, y - 6, work * scale - gap, theme.work);
+    body += text(152 + total * scale, y + 4, formatPercent(total), 12, theme.muted);
   });
-  const summary = languages.map((l) => `${l.name} ${formatPercent(l.percent)}`).join(', ');
+  const summary = languages
+    .map((l) => `${l.name} ${formatPercent(l.total)}` + (l.work ? ` (${formatPercent(l.work)} at work)` : ''))
+    .join(', ');
   return card(412, 208, theme, `${title}: ${summary}`, body);
 }
 
@@ -128,14 +144,15 @@ function yearsCard(stats: Stats, theme: Theme): string {
   const scale = 108 / Math.max(1, ...years.map((y) => y.total));
 
   let body = text(left, 36, title, 15, theme.title, BOLD) + line(left, left + width, base, theme.grid);
-  years.forEach(({ year, total }, i) => {
+  if (stats.hasWork) body += legend(left + width, 36, theme);
+  years.forEach(({ year, ...split }, i) => {
     const centre = left + (i + 0.5) * step;
     const barWidth = Math.min(22, step - 14);
-    body += bar(centre - barWidth / 2, base, barWidth, total * scale, theme.bar);
-    body += text(centre, base - total * scale - 6, format(total), 11, theme.text, CENTRED);
+    body += stackedBar(centre - barWidth / 2, base, barWidth, split, scale, theme);
+    body += text(centre, base - split.total * scale - 6, format(split.total), 11, theme.text, CENTRED);
     body += text(centre, base + 17, String(year), 11, theme.muted, CENTRED);
   });
-  const summary = years.map((y) => `${y.year}: ${format(y.total)}`).join(', ');
+  const summary = years.map((y) => `${y.year}: ${describe(y)}`).join(', ');
   return card(412, 208, theme, `${title}. ${summary}`, body);
 }
 
@@ -155,6 +172,38 @@ function text(x: number, y: number, value: string, size: number, fill: string, e
 
 function line(x1: number, x2: number, y: number, stroke: string): string {
   return `<line x1="${x1}" x2="${x2}" y1="${round(y)}" y2="${round(y)}" stroke="${stroke}"/>`;
+}
+
+/** The key to the two bar colours, ending near `right`. */
+function legend(right: number, y: number, theme: Theme): string {
+  const entry = (x: number, fill: string, label: string) =>
+    swatch(x, y, 10, fill) + text(x + 15, y, label, 11.5, theme.muted);
+  return entry(right - 118, theme.personal, 'Personal') + entry(right - 44, theme.work, 'Work');
+}
+
+/** A small square of colour, standing on a line of text. */
+function swatch(x: number, y: number, size: number, fill: string): string {
+  return `<rect x="${x}" y="${y - size + 1}" width="${size}" height="${size}" rx="2" fill="${fill}"/>`;
+}
+
+function rowBar(x: number, y: number, width: number, fill: string): string {
+  if (width <= 0) return '';
+  return `<rect x="${round(x)}" y="${y}" width="${round(width)}" height="12" rx="${round(Math.min(3, width / 2))}" fill="${fill}"/>`;
+}
+
+/** Work on top of personal, with a thin gap between them. */
+function stackedBar(x: number, base: number, width: number, split: Split, scale: number, theme: Theme): string {
+  const work = split.work * scale;
+  const personal = (split.total - split.work) * scale;
+  if (!work) return bar(x, base, width, personal, theme.personal);
+  if (!personal) return bar(x, base, width, work, theme.work);
+
+  const top = round(base - personal);
+  const gap = Math.min(1.5, work / 2);
+  return (
+    `<rect x="${round(x)}" y="${top}" width="${round(width)}" height="${round(personal)}" fill="${theme.personal}"/>` +
+    bar(x, round(top - gap), width, work - gap, theme.work)
+  );
 }
 
 /** A bar standing on `base`, with only its top corners rounded. */
@@ -178,6 +227,7 @@ function niceStep(value: number): number {
 const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
 const round = (n: number) => Math.round(n * 100) / 100;
 const format = (n: number) => n.toLocaleString('en-GB');
+const describe = ({ total, work }: Split) => format(total) + (work ? ` (${format(work)} at work)` : '');
 const formatPercent = (n: number) => (n < 1 ? '<1%' : `${Math.round(n)}%`);
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
