@@ -184,3 +184,39 @@ for (const [reason, accounts, message] of workFailures) {
     assert.deepEqual(await readdir(outDir), []);
   });
 }
+
+/** A work token for ada-corp, alongside the personal token 't'. */
+const withWorkToken = (login = 'ada-corp', scopes = SCOPES) =>
+  (async (url, init) => {
+    const { variables } = JSON.parse(String(init?.body));
+    const token = new Headers(init?.headers).get('authorization');
+    if (token !== 'bearer work') return withWork({ 'ada-corp': {}, 'ada-inc': {} })(url, init);
+    if (variables.from) return reply({ data: year(20, [['Go', 4]]) }, { scopes });
+    return reply({ data: { viewer: { ...viewer, login, createdAt: '2026-01-01T00:00:00Z' } } }, { scopes });
+  }) as typeof fetch;
+
+test('reads a work account by token once, even when its login is listed too', async (t) => {
+  const outDir = await outputDir(t);
+  await generate({
+    token: 't', outDir, now, fetch: withWorkToken(), workLogins: 'Ada-Corp,ada-inc', workTokens: ' work, work,',
+  });
+  const read = async (file: string) => textOf(await readFile(join(outDir, file), 'utf8'));
+  // 20 from the token, and 20 from the account that has only a login.
+  assert.ok((await read('activity-dark.svg')).includes('40 at work'));
+  assert.deepEqual(await read('languages-dark.svg'), [
+    'Languages by commits', 'Personal', 'Work', 'Go', '88%', 'Rust', '13%',
+  ]);
+});
+
+const tokenFailures: [string, typeof fetch, RegExp][] = [
+  ['lacks a scope', withWorkToken('ada-corp', 'repo'), /work token 1 overview is missing scopes: read:user/],
+  ['is for the personal account', withWorkToken('ada'), /work token 1 is for the personal account/],
+];
+
+for (const [reason, fetch, message] of tokenFailures) {
+  test(`writes nothing when a work token ${reason}`, async (t) => {
+    const outDir = await outputDir(t);
+    await assert.rejects(generate({ token: 't', outDir, now, fetch, workTokens: 'work' }), message);
+    assert.deepEqual(await readdir(outDir), []);
+  });
+}

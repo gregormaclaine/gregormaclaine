@@ -112,18 +112,25 @@ function weeklyBars({ weeks, hasWork }: Stats, theme: Theme): string {
   return body;
 }
 
-function languagesCard({ languages, hasWork }: Stats, theme: Theme): string {
-  const title = hasWork ? 'Personal languages by commits' : 'Languages by commits';
-  const largest = Math.max(...languages.map((l) => l.percent));
+function languagesCard({ languages, hasWork, hasWorkLanguages }: Stats, theme: Theme): string {
+  const title = hasWork && !hasWorkLanguages ? 'Personal languages by commits' : 'Languages by commits';
+  const largest = Math.max(...languages.map((l) => l.total));
   let body = text(24, 36, title, 15, theme.title, BOLD);
-  languages.forEach(({ name, percent }, i) => {
+  if (hasWorkLanguages) body += legend(388, 36, theme);
+  languages.forEach(({ name, total, work }, i) => {
     const y = 64 + i * 24;
-    const width = (percent / largest) * 200;
+    const scale = 200 / largest;
+    const personalWidth = (total - work) * scale;
+    // A gap separates the two parts, unless work is the whole bar.
+    const gap = personalWidth ? Math.min(1.5, (work * scale) / 2) : 0;
     body += text(24, y + 4, name, 13, theme.text);
-    body += `<rect x="144" y="${y - 6}" width="${round(width)}" height="12" rx="3" fill="${theme.personal}"/>`;
-    body += text(152 + width, y + 4, formatPercent(percent), 12, theme.muted);
+    body += rowBar(144, y - 6, personalWidth, theme.personal);
+    body += rowBar(144 + personalWidth + gap, y - 6, work * scale - gap, theme.work);
+    body += text(152 + total * scale, y + 4, formatPercent(total), 12, theme.muted);
   });
-  const summary = languages.map((l) => `${l.name} ${formatPercent(l.percent)}`).join(', ');
+  const summary = languages
+    .map((l) => `${l.name} ${formatPercent(l.total)}` + (l.work ? ` (${formatPercent(l.work)} at work)` : ''))
+    .join(', ');
   return card(412, 208, theme, `${title}: ${summary}`, body);
 }
 
@@ -177,6 +184,11 @@ function legend(right: number, y: number, theme: Theme): string {
 /** A small square of colour, standing on a line of text. */
 function swatch(x: number, y: number, size: number, fill: string): string {
   return `<rect x="${x}" y="${y - size + 1}" width="${size}" height="${size}" rx="2" fill="${fill}"/>`;
+}
+
+function rowBar(x: number, y: number, width: number, fill: string): string {
+  if (width <= 0) return '';
+  return `<rect x="${round(x)}" y="${y}" width="${round(width)}" height="12" rx="${round(Math.min(3, width / 2))}" fill="${fill}"/>`;
 }
 
 /** Work on top of personal, with a thin gap between them. */

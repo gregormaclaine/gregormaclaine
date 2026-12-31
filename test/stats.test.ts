@@ -71,12 +71,12 @@ test('ranks languages by commits across all years and groups the rest as Other',
     }),
   );
   assert.deepEqual(languages, [
-    { name: 'TypeScript', percent: 50 },
-    { name: 'Python', percent: 15 },
-    { name: 'Go', percent: 12 },
-    { name: 'Rust', percent: 10 },
-    { name: 'HTML', percent: 8 },
-    { name: 'Other', percent: 5 },
+    { name: 'TypeScript', total: 50, work: 0 },
+    { name: 'Python', total: 15, work: 0 },
+    { name: 'Go', total: 12, work: 0 },
+    { name: 'Rust', total: 10, work: 0 },
+    { name: 'HTML', total: 8, work: 0 },
+    { name: 'Other', total: 5, work: 0 },
   ]);
 });
 
@@ -87,8 +87,8 @@ test('has no Other row when there are five languages or fewer', () => {
   ];
   const { languages } = summarise(profile({ years: [{ year: 2026, total: 4, commits }] }));
   assert.deepEqual(languages, [
-    { name: 'Go', percent: 75 },
-    { name: 'Rust', percent: 25 },
+    { name: 'Go', total: 75, work: 0 },
+    { name: 'Rust', total: 25, work: 0 },
   ]);
 });
 
@@ -112,4 +112,19 @@ test('adds every work account to the totals, including years before the personal
   ]);
   assert.deepEqual(stats.lastYear, { total: 16, work: 11 });
   assert.deepEqual(stats.allTime, { total: 39, work: 33 });
+});
+
+test('ranks personal and work commits together, keeping the work share', () => {
+  const lastYear = { total: 0, weeks: [] };
+  const personal = [{ year: 2026, total: 0, commits: [{ language: 'Rust', count: 40 }, { language: 'Go', count: 10 }] }];
+  const commits = [{ language: 'Go', count: 50 }, { language: null, count: 9 }];
+  const stats = summarise(profile({ years: personal, work: [{ lastYear, years: [{ year: 2026, total: 0, commits }] }] }));
+  assert.equal(stats.hasWorkLanguages, true);
+  assert.deepEqual(stats.languages, [
+    { name: 'Go', total: 60, work: 50 },
+    { name: 'Rust', total: 40, work: 0 },
+  ]);
+
+  const countsOnly = summarise(profile({ years: personal, work: [{ lastYear, years: [{ year: 2026, total: 5 }] }] }));
+  assert.equal(countsOnly.hasWorkLanguages, false);
 });

@@ -1,7 +1,11 @@
+/** Commits to one repo, with that repo's primary language. */
+type Commits = { language: string | null; count: number };
+
 /** How much one account did, over the last year and in each calendar year. */
 export type Activity = {
   lastYear: { total: number; weeks: { start: string; days: number[] }[] };
-  years: { year: number; total: number }[];
+  /** `commits` is missing when we have no token for the account. */
+  years: { year: number; total: number; commits?: Commits[] }[];
 };
 
 /** What we read from GitHub. It never holds repo names or work logins, so they cannot leak. */
@@ -10,12 +14,7 @@ export type Profile = {
   joinedYear: number;
   publicRepos: number;
   lastYear: Activity['lastYear'];
-  years: {
-    year: number;
-    total: number;
-    /** Commits per repo, with that repo's primary language. */
-    commits: { language: string | null; count: number }[];
-  }[];
+  years: { year: number; total: number; commits: Commits[] }[];
   /** One entry per work account. */
   work: Activity[];
 };
@@ -33,8 +32,10 @@ export type Stats = {
   lastYear: Split;
   weeks: ({ start: string } & Split)[];
   years: ({ year: number } & Split)[];
-  /** From the personal account only. */
-  languages: { name: string; percent: number }[];
+  /** Whether `languages` includes work, which needs a work account's token. */
+  hasWorkLanguages: boolean;
+  /** Percentages of all commits; `work` is the part of `total` done at work. */
+  languages: ({ name: string } & Split)[];
 };
 
 const TOP_LANGUAGES = 5;
@@ -48,6 +49,7 @@ export function summarise(profile: Profile): Stats {
   const yearly = (list: Activity['years']) => list.map((y): [number, number] => [y.year, y.total]);
 
   const byYear = combine(yearly(years), work.flatMap((w) => yearly(w.years)));
+  const workCommits = work.flatMap((w) => w.years.flatMap((y) => y.commits ?? []));
   const workLastYear = sum(work.map((w) => w.lastYear.total));
   return {
     name,
@@ -58,7 +60,8 @@ export function summarise(profile: Profile): Stats {
     lastYear: { total: lastYear.total + workLastYear, work: workLastYear },
     weeks: combine(weekly(lastYear), work.flatMap((w) => weekly(w.lastYear))).map(([start, split]) => ({ start, ...split })),
     years: byYear.map(([year, split]) => ({ year, ...split })),
-    languages: rankLanguages(years.flatMap((y) => y.commits)),
+    hasWorkLanguages: work.some((w) => w.years.some((y) => y.commits)),
+    languages: rankLanguages(years.flatMap((y) => y.commits), workCommits),
   };
 }
 
@@ -74,16 +77,18 @@ function combine<K extends string | number>(personal: [K, number][], work: [K, n
   return [...splits].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-function rankLanguages(commits: Profile['years'][number]['commits']): Stats['languages'] {
-  const counts = new Map<string, number>();
-  for (const { language, count } of commits) {
-    if (language) counts.set(language, (counts.get(language) ?? 0) + count);
-  }
-  const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+function rankLanguages(personal: Commits[], work: Commits[]): Stats['languages'] {
+  const known = (commits: Commits[]) =>
+    commits.flatMap(({ language, count }): [string, number][] => (language ? [[language, count]] : []));
+  const ranked = combine(known(personal), known(work)).sort(
+    ([a, x], [b, y]) => y.total - x.total || a.localeCompare(b),
+  );
   const rows = ranked.slice(0, TOP_LANGUAGES);
-  const other = sum(ranked.slice(TOP_LANGUAGES).map(([, count]) => count));
-  if (other > 0) rows.push(['Other', other]);
+  const rest = ranked.slice(TOP_LANGUAGES).map(([, split]) => split);
+  const other = { total: sum(rest.map((r) => r.total)), work: sum(rest.map((r) => r.work)) };
+  if (other.total > 0) rows.push(['Other', other]);
 
-  const total = sum(rows.map(([, count]) => count));
-  return rows.map(([name, count]) => ({ name, percent: (count / total) * 100 }));
+  const all = sum(rows.map(([, { total }]) => total));
+  const percent = (count: number) => (count / all) * 100;
+  return rows.map(([name, { total, work }]) => ({ name, total: percent(total), work: percent(work) }));
 }

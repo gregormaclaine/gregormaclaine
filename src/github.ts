@@ -57,15 +57,18 @@ const WORK_YEAR = `query ($login: String!, $from: DateTime!, $to: DateTime!) {
 /**
  * Reads the token owner's profile, or throws if any part of it is missing.
  *
+ * `account` says whose token it is in errors, without naming them.
  * Actions logs are public, so errors never repeat anything GitHub sent back
  * except its status and error types: its messages can name private repos.
  */
 export async function fetchProfile(
   token: string,
+  account: string,
   now: Date,
   fetch: typeof globalThis.fetch,
-): Promise<Omit<Profile, 'work'>> {
-  const overview = await request(token, fetch, 'overview', OVERVIEW, {}, ({ viewer }) => ({
+): Promise<Omit<Profile, 'work'> & { login: string }> {
+  const overview = await request(token, fetch, `${account} overview`, OVERVIEW, {}, ({ viewer }) => ({
+    login: string(viewer.login),
     name: string(viewer.name || viewer.login),
     joinedYear: yearOf(viewer.createdAt),
     publicRepos: number(viewer.repositories.totalCount),
@@ -75,7 +78,7 @@ export async function fetchProfile(
   const years: Profile['years'] = [];
   for (const year of yearsSince(overview.joinedYear, now)) {
     years.push(
-      await request(token, fetch, String(year), YEAR, rangeOf(year), ({ viewer }) => ({
+      await request(token, fetch, `${account} in ${year}`, YEAR, rangeOf(year), ({ viewer }) => ({
         year,
         total: number(viewer.contributionsCollection.contributionCalendar.totalContributions),
         commits: viewer.contributionsCollection.commitContributionsByRepository.map((entry: any) => ({
@@ -89,7 +92,8 @@ export async function fetchProfile(
 }
 
 /**
- * Reads a work account's contribution counts, or throws if private work is left out.
+ * Reads another account's contribution counts, or throws if private work is left out.
+ * Languages need that account's own token, so use `fetchProfile` when there is one.
  *
  * `label` stands in for the login in errors, which must never name the account.
  */
@@ -171,7 +175,7 @@ async function request<T>(
   // Without these scopes GitHub leaves private work out rather than failing.
   const scopes = (response.headers.get('x-oauth-scopes') ?? '').split(',').map((s) => s.trim());
   const missing = REQUIRED_SCOPES.filter((s) => !scopes.includes(s) && !(s === 'read:user' && scopes.includes('user')));
-  if (missing.length) throw new Error(`The token is missing scopes: ${missing.join(', ')}`);
+  if (missing.length) throw new Error(`The token for ${label} is missing scopes: ${missing.join(', ')}`);
 
   const body: any = await response.json().catch(() => {
     throw new Error(`GitHub sent an unreadable reply for ${label}`);

@@ -39,9 +39,9 @@ const cards = renderCards(
           })),
         },
         years: [
-          { year: 2024, total: 400 },
-          { year: 2025, total: 980 },
-          { year: 2026, total: 1950 },
+          { year: 2024, total: 400, commits: [{ language: 'TypeScript', count: 800 }, { language: 'Go', count: 400 }] },
+          { year: 2025, total: 980, commits: [{ language: 'TypeScript', count: 1960 }, { language: 'Go', count: 980 }] },
+          { year: 2026, total: 1950, commits: [{ language: 'TypeScript', count: 3900 }, { language: 'Go', count: 1950 }] },
         ],
       },
     ],

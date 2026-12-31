@@ -9,6 +9,7 @@ const stats = (over: Partial<Stats> = {}): Stats => ({
   joinedYear: 2018,
   publicRepos: 31,
   hasWork: false,
+  hasWorkLanguages: false,
   allTime: { total: 4586, work: 0 },
   lastYear: { total: 2352, work: 0 },
   weeks: [
@@ -21,9 +22,9 @@ const stats = (over: Partial<Stats> = {}): Stats => ({
     { year: 2026, total: 2352, work: 0 },
   ],
   languages: [
-    { name: 'TypeScript', percent: 72.6 },
-    { name: 'Rust', percent: 27 },
-    { name: 'Go', percent: 0.4 },
+    { name: 'TypeScript', total: 72.6, work: 0 },
+    { name: 'Rust', total: 27, work: 0 },
+    { name: 'Go', total: 0.4, work: 0 },
   ],
   ...over,
 });
@@ -114,6 +115,21 @@ test('splits work from personal when there are work accounts', () => {
   includesAll(cards['years-dark.svg'], ['2,352', 'Personal', 'Work']);
   includesAll(cards['languages-dark.svg'], ['Personal languages by commits']);
   assert.match(cards['years-dark.svg']!, /aria-label="[^"]*2026: 2,352 \(900 at work\)"/);
+});
+
+test('splits languages when a work account shares them', () => {
+  const languages = [
+    { name: 'Go', total: 80, work: 20 },
+    { name: 'Rust', total: 20, work: 20 },
+  ];
+  const svg = renderCards(stats({ hasWork: true, hasWorkLanguages: true, languages }))['languages-dark.svg']!;
+  assertWellFormed(svg);
+  assert.deepEqual(textOf(svg), ['Languages by commits', 'Personal', 'Work', 'Go', '80%', 'Rust', '20%']);
+  // Go's bar is 200 wide: 150 personal, a 1.5 gap, then work. Rust is all work.
+  assert.match(svg, new RegExp(`x="144" y="58" width="150" height="12" rx="3" fill="${PERSONAL}"`));
+  assert.match(svg, new RegExp(`x="295.5" y="58" width="48.5" height="12" rx="3" fill="${WORK}"`));
+  assert.match(svg, new RegExp(`x="144" y="82" width="50" height="12" rx="3" fill="${WORK}"`));
+  assert.match(svg, /Go 80% \(20% at work\)/);
 });
 
 test('stacks work on personal to the same height as the total', () => {
